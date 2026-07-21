@@ -1,0 +1,275 @@
+public inteface IStudentService 
+{
+  List<Student> GetAllStudents();
+  Student GetAStudentMoreInfo(GetStudentPM pm);
+  bool DeleteStudent(DeleStudentPM pm);
+  int SetStudent(SetStudentPM pm);
+}
+
+---------------------------------
+
+CREATE Pric setStudent
+(
+    @Id int out,
+    @Name nvarchar(50),
+    @Familly nvarchar(50),
+    @NCode varchar(10),
+    @Gender bit,
+    @BirthPlaceId int,
+    @BirthDate date,
+    @IsMarried bit
+)
+AS
+IF @ID = 0
+BEGIN
+    INSERT INTO Student (Name, Familly, NCode, Gender, BirthPlaceId, BirthDate, IsMarried)
+    VALUES (@Name, @Familly, @NCode, @Gender, @BirthPlaceId, @BirthDate, @IsMarried);
+    Set @Id = @@IDENTITY
+END
+ELSE
+BEGIN
+    UPDATE Student Set
+    Name = Name ,
+    Familly = Familly ,
+    NCode = NCode ,
+    Gender = Gender ,
+    BirthPlaceId = BirthPlaceId ,
+    BirthDate = BirthDate ,
+    IsMarried = IsMarried
+    WHERE Id = @Id
+
+--------------------------------------------------
+
+CREATE Proc DeleteStudent
+(
+   @Error INT out, 
+   @Id Int
+)
+AS
+    Set @Error = 0
+
+    DELETE FROM Student
+    WHERE Id = @Id;
+ 
+--------------------------------------------------   
+
+CREATE Proc GetAStudent
+(
+   @Id Int
+)
+AS
+    Select * FROM Student
+    WHERE Id = @Id; 
+
+-------------------------------------------------
+
+CREATE Proc GetAllStudent
+AS
+    Select Id,Name,Familly,BirthDate
+    FROM Student
+---------------------------------------------------------------------------------------------------------------
+
+module service {
+export class StudentService extends services.ServiceBase<model.Student>{
+  public $q: ng.IQService;
+  static $ingect = ["$ingector"];
+  constructor(ingector){
+    super(ingector,"/api/student");
+    this.$q = ingector.get('$q')
+   }
+   public SetStudent(student: models.SetStudentPM){
+    let defer: ng.IDeferred<number> = this.$q.defer();
+    this.GeneralPostArray(student,"/api/student/SetStudent").then((res: number) =>{
+     defer.resolve(res);
+    });
+    return defer.resolve.promise;
+   }
+   public DeleteStudent(id: number){
+    let defer: ng.IDeferred<boolean> = this.$q.defer();
+    this.GeneralPostArray({Id:id},"/api/student/DeleteStudent").then((res: boolean) =>{
+     defer.resolve(res);
+    });
+    return defer.resolve.promise;
+   }
+   public GetStudentMoreInfo(id: number){
+    let defer: ng.IDeferred<models.Student> = this.$q.defer();
+    this.GeneralPostArray({Id:id},"/api/student/GetAStudentMoreInfo").then((res: models.Student) =>{
+     defer.resolve(res);
+    });
+    return defer.resolve.promise;
+   }
+    public GetAllStudents(){
+    let defer: ng.IDeferred<Array<models.Student>> = this.$q.defer();
+    this.GeneralPostArray(null,"/api/student/GetAllStudents").then((res: Array<models.Student>) =>{
+     defer.resolve(res);
+    });
+    return defer.resolve.promise;
+  }
+}
+Edms.service("student.service",services.StudentService);
+
+------------------------------------------------------------
+module controllers {
+ export class StudentController {
+ public StudentGrid: components.core.DxGridView;
+ public Students: Array<models.Student> = [];
+ public SelectedStudent: models.Student;
+ public SetStudent: models.SetStudentPM;
+ public $q: ng.IQService;
+ public dataService: services.DataService;
+ public userContext: models.User;
+ public UserComuicator: models.UserComunicator;
+ public PopupOption: DevExpress.ui.dxPopupOption;
+ public StudentPopupVisible: boolean = false;
+ public CloseButtonVisible: boolean = false;
+ public ScrollViewOption = {
+  width: "100%";
+  height: "100%";
+ }
+ public Genders = [];
+ public Places = [];
+ static $inject =["injector","$scope","studen.service"];
+
+ constructor(ingector,public scope, serviceService: services.StudentService){
+    this.UserContext = new models.User();
+    this.UserComuicator = new models.UserComunicator();
+    this.PopupOption = {
+     container: ".mycontent",
+     contentTemplate: "info",
+     title: "Student",
+     width:500;
+     heigh:500,
+     showTitle:true,
+     dragEnable:true,
+     closeOnOutsideClick: false,
+     showCloseButton: true,
+     fullScreen: false,
+     bindingOptions:{
+      visiblae: "s.StudentPopupVisible",
+      },
+    onShow: () => {
+      },
+    onHidden: () => {
+      },
+    toolbarItems:[{ 
+     widget: "dxButton",
+     toolbar: "bottom",
+     location: "after",
+     options : {
+       type: "danger",
+       text: "Close",
+       onClick: (e) => {
+       this.StudentPopupVisible = false;
+      }
+     }
+    },{
+     widget: "dxButton",
+     toolbar: "bottom",
+     location: "after",
+     options : {
+       type: "success",
+       text: "Save",
+     onClick: (e) => {
+      if(!this.SelectedStuden.Name){
+      this.UsreCommuicator.ErrorModel('enter name.');
+      return;
+     }
+    coew.DOMMainpulating.DisableScreen();
+    this.studentService.SetStudent(this.SetStudent).then(r => { 
+     this.studentService.GetStudentMoreInfo(r).then((entity) => {
+      this.StudentPopupVisible = false;
+      let list = this.Students.filter(s => s.Id == this.SetStudent.Id);
+      if(list.length){
+         let st = list[0];
+         let index = this.Students.indexOf(st);
+         this.Students.splice(index , 1);
+         this.Students.splice(index , 0 , entity);
+       } else {
+         this.Students.splice(0 , 0 , entity);
+       }
+       this.StudentGrid.Grid.refresh();
+       core.DOMMainpulating.EnableScreen();
+       })
+      })
+     }     
+    }
+   }]
+  }
+  studentService.GetStudentCoding().then((res) => {
+   this.Genders = res.Genders:
+   this.Places = res.Places;
+   });
+  }
+
+   public OpenNewStudent() {
+   this.SetStudent = new models.SetStudentDM();
+   this.StudentPopupVisibla = true;
+   }
+
+   public OpenEditStudent() {
+    this.studentService.GetStudentMoreInfo(this.SelectedStudent.Id).then((studen) => {
+    this.SetStudent = new models.SetStudenPM();
+    this.MapStudent(student);
+    this.StudentPopupVisible = true;
+    }
+   }
+
+   public MapStudent(student: models.Student) {
+   this.SetStudent.Id = student.Id;
+   this.SetStudent.Name = student.Name;
+   this.SetStudent.Family = student.Family;
+   this.SetStudent.NCode = student.NCode;
+   this.SetStudent.BirthDate = student.BirthDate;
+   this.SetStudent.IsMarried = student.IsMarried;
+   this.SetStudent.Gender = student.Gender;
+   this.SetStudent.BirthPlaceId = student.BirthPlaceId;
+   }  
+
+   public GetAllstudent(){
+    core.DOMMainpulating.Disable();
+    this.studentService.GetAllStudent().then((res) => {
+      this.students = res;
+      this.PrintStudentGrid();
+      core.DOMMainpulating.EnableScreen();
+    })
+   } 
+
+   public PrintStudentGrid(){
+   this.SudentGrid = new components.core.DxGridView(this.scope, this.$q , this.studentService,'Student',-1,'StudentGrid-Demo',this.Studens);
+
+   this.SudentGrid.KeyExpr = "Id";
+   this.SudentGrid.Columns.push(new models.WebReportColumn(true, 'First Name', 'Name','300'));
+   this.SudentGrid.Columns.push(new models.WebReportColumn(true, 'Last Name', 'Familly'));
+   this.SudentGrid.Columns.push(new models.WebReportColumn(true, 'Birth Date', 'Birth Date' , '200'));
+
+   this.SudentGrid.DataColumn.push('BirthDate');
+   this.SudentGrid.OnSelectionChanged = (item): any => {
+     this.SelectedStudent(item);
+    }
+   this.SudentGrid.PrintStudentGrid();
+   }
+   public SelectionStudent(student: model.Student){
+    this.SelectedStudent = student;
+   }
+   
+   public DeleteStudent(){
+     var result = DevExpress.ui.dialog.confirm('Are you sure to delete?','Confirm delete');
+     result.done((dialogResult) => {
+      if(dialogResult){
+        this.studentService.DeleteStudent(this.SelectedStudent.Id).then(()=> {
+         let index = this.StudentGrid.Grid.getRowIndexByKey(this.SelectedStudent.Id);
+         this.StudentGrid.Grid.Row.deleteRow(index);
+         this.UserComunicator.SuccessModel("successfully");
+        })
+      }
+     });
+   }
+  }
+}
+Edms.controller("student.controller",controllers.StudentController);
+
+---------------------------------------------------------------------
+
+<div ng-controller="student.controller as s ng-init="s.GetAllStudent() ">
+
+</div>
